@@ -158,16 +158,70 @@ public class Ringer {
     }
 
     private static final long[] SIMPLE_VIBRATION_PATTERN = {
-            0, // No delay before starting
-            1000, // How long to vibrate
-            1000, // How long to wait before vibrating again
+        0, // No delay before starting
+        1000, // How long to vibrate
+        1000, // How long to wait before vibrating again
+        1000, // How long to vibrate
+        1000, // How long to wait before vibrating again
     };
 
-    private static final int[] SIMPLE_VIBRATION_AMPLITUDE = {
-            0, // No delay before starting
-            255, // Vibrate full amplitude
-            0, // No amplitude while waiting
+    private static final long[] DZZZ_DA_VIBRATION_PATTERN = {
+        0, // No delay before starting
+        500, // How long to vibrate
+        200, // Delay
+        70, // How long to vibrate
+        720, // How long to wait before vibrating again
     };
+
+    private static final long[] MM_MM_MM_VIBRATION_PATTERN = {
+        0, // No delay before starting
+        300, // How long to vibrate
+        400, // Delay
+        300, // How long to vibrate
+        400, // Delay
+        300, // How long to vibrate
+        1400, // How long to wait before vibrating again
+    };
+
+    private static final long[] DA_DA_DZZZ_VIBRATION_PATTERN = {
+        0, // No delay before starting
+        70, // How long to vibrate
+        80, // Delay
+        70, // How long to vibrate
+        180, // Delay
+        600,  // How long to vibrate
+        1050, // How long to wait before vibrating again
+    };
+
+    private static final long[] DA_DZZZ_DA_VIBRATION_PATTERN = {
+        0, // No delay before starting
+        80, // How long to vibrate
+        200, // Delay
+        600, // How long to vibrate
+        150, // Delay
+        60,  // How long to vibrate
+        1050, // How long to wait before vibrating again
+    };
+
+    private static final int[] SEVEN_ELEMENTS_VIBRATION_AMPLITUDE = {
+        0, // No delay before starting
+        255, // Vibrate full amplitude
+        0, // No amplitude while waiting
+        255,
+        0,
+        255,
+        0,
+    };
+
+    private static final int[] FIVE_ELEMENTS_VIBRATION_AMPLITUDE = {
+        0, // No delay before starting
+        255, // Vibrate full amplitude
+        0, // No amplitude while waiting
+        255,
+        0,
+    };
+
+    private boolean mUseSimplePattern;
 
     private static final long[] CALL_CONNECTED_VIBRATION_PATTERN = {
             0, // No delay before starting
@@ -308,6 +362,7 @@ public class Ringer {
         mNotificationManager = notificationManager;
         mAccessibilityManagerAdapter = accessibilityManagerAdapter;
         mAnomalyReporter = anomalyReporter;
+        mUseSimplePattern = mContext.getResources().getBoolean(R.bool.use_simple_vibration_pattern);
 
         mDefaultVibrationEffect =
                 loadDefaultRingVibrationEffect(mContext, mVibrationEffectProxy);
@@ -584,6 +639,7 @@ public class Ringer {
                         // vibrator wasn't reserved. This still triggers the mBlockOnRingingFuture.
                         return;
                     }
+                    updateVibrationPattern();
                     final VibrationEffect vibrationEffect = mDefaultVibrationEffect;
 
                     boolean isUsingAudioCoupledHaptics =
@@ -1019,23 +1075,62 @@ public class Ringer {
         }
     }
 
-    private static VibrationEffect loadDefaultRingVibrationEffect(
-            Context context,
-            VibrationEffectProxy vibrationEffectProxy) {
-        if (TelecomResourceId.getBoolean(context, "use_simple_vibration_pattern")) {
-            Log.i(TAG, "Using simple default ring vibration.");
-            return createSimpleRingVibration(vibrationEffectProxy);
+    private void updateVibrationPattern() {
+        final int pattern = Settings.System.getIntForUser(mContext.getContentResolver(),
+                Settings.System.RINGTONE_VIBRATION_PATTERN, 0, UserHandle.USER_CURRENT);
+        if (mUseSimplePattern) {
+            switch (pattern) {
+                case 1:
+                    mDefaultVibrationEffect = mVibrationEffectProxy.createWaveform(DZZZ_DA_VIBRATION_PATTERN,
+                        FIVE_ELEMENTS_VIBRATION_AMPLITUDE, REPEAT_SIMPLE_VIBRATION_AT);
+                    break;
+                case 2:
+                    mDefaultVibrationEffect = mVibrationEffectProxy.createWaveform(MM_MM_MM_VIBRATION_PATTERN,
+                        SEVEN_ELEMENTS_VIBRATION_AMPLITUDE, REPEAT_SIMPLE_VIBRATION_AT);
+                    break;
+                case 3:
+                    mDefaultVibrationEffect = mVibrationEffectProxy.createWaveform(DA_DA_DZZZ_VIBRATION_PATTERN,
+                        SEVEN_ELEMENTS_VIBRATION_AMPLITUDE, REPEAT_SIMPLE_VIBRATION_AT);
+                    break;
+                case 4:
+                    mDefaultVibrationEffect = mVibrationEffectProxy.createWaveform(DA_DZZZ_DA_VIBRATION_PATTERN,
+                        SEVEN_ELEMENTS_VIBRATION_AMPLITUDE, REPEAT_SIMPLE_VIBRATION_AT);
+                    break;
+                case 5:
+                    String customVibValue = Settings.System.getStringForUser(
+                            mContext.getContentResolver(),
+                            Settings.System.CUSTOM_RINGTONE_VIBRATION_PATTERN,
+                            UserHandle.USER_CURRENT);
+                    String[] customVib = new String[3];
+                    if (customVibValue != null && !customVibValue.equals("")) {
+                        customVib = customVibValue.split(",", 3);
+                    }
+                    else { // If no value - use default
+                        customVib[0] = "0";
+                        customVib[1] = "800";
+                        customVib[2] = "800";
+                    }
+                    long[] vibPattern = {
+                        0, // No delay before starting
+                        Long.parseLong(customVib[0]), // How long to vibrate
+                        400, // Delay
+                        Long.parseLong(customVib[1]), // How long to vibrate
+                        400, // Delay
+                        Long.parseLong(customVib[2]), // How long to vibrate
+                        400, // How long to wait before vibrating again
+                    };
+                    mDefaultVibrationEffect = mVibrationEffectProxy.createWaveform(vibPattern,
+                            SEVEN_ELEMENTS_VIBRATION_AMPLITUDE, REPEAT_SIMPLE_VIBRATION_AT);
+                    break;
+                default:
+                    mDefaultVibrationEffect = mVibrationEffectProxy.createWaveform(SIMPLE_VIBRATION_PATTERN,
+                        FIVE_ELEMENTS_VIBRATION_AMPLITUDE, REPEAT_SIMPLE_VIBRATION_AT);
+                    break;
+            }
+        } else {
+            mDefaultVibrationEffect = mVibrationEffectProxy.createWaveform(PULSE_PATTERN,
+                    PULSE_AMPLITUDE, REPEAT_VIBRATION_AT);
         }
-
-        Log.i(TAG, "Device provided serialized ringer vibration is no longer supported; "
-                + "falling back to simple default ring vibration.");
-        return createSimpleRingVibration(vibrationEffectProxy);
-    }
-
-    private static VibrationEffect createSimpleRingVibration(
-            VibrationEffectProxy vibrationEffectProxy) {
-        return vibrationEffectProxy.createWaveform(SIMPLE_VIBRATION_PATTERN,
-                SIMPLE_VIBRATION_AMPLITUDE, REPEAT_SIMPLE_VIBRATION_AT);
     }
 
     public void startVibratingForOutgoingCallActive() {

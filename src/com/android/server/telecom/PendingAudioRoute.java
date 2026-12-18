@@ -156,6 +156,12 @@ public class PendingAudioRoute {
         }
     }
 
+    boolean hasPendingMessages() {
+        synchronized (mLock) {
+            return !mPendingMessages.isEmpty();
+        }
+    }
+
     public void clearPendingMessages() {
         synchronized (mLock) {
             mPendingMessages.clear();

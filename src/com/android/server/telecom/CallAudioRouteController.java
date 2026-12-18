@@ -611,7 +611,12 @@ public class CallAudioRouteController extends CallsManagerListenerBase
                                 handleEndTone = (int) ((SomeArgs) msg.obj).arg2;
                                 handleSwitchFocus(focus, handleEndTone);
                             }
-                            case EXIT_PENDING_ROUTE -> handleExitPendingRoute();
+                            case EXIT_PENDING_ROUTE -> {
+                                // A newer route can start waiting after this exit was queued.
+                                if (!mPendingAudioRoute.hasPendingMessages()) {
+                                    handleExitPendingRoute();
+                                }
+                            }
                             case UPDATE_SYSTEM_AUDIO_ROUTE -> {
                                 // Based on the available routes for foreground call, adjust
                                 // routing.
@@ -2783,6 +2788,7 @@ public class CallAudioRouteController extends CallsManagerListenerBase
                 // It's possible that the initial BT connection fails but BT_AUDIO_CONNECTED
                 // is sent later, indicating that SCO audio is on. We should route
                 // appropriately in order for the UI to reflect this state.
+                getPendingAudioRoute().clearPendingMessages();
                 getPendingAudioRoute().overrideDestRoute(btRoute);
                 overrideIsPending(true);
                 getPendingAudioRoute().setCommunicationDeviceType(AudioRoute.TYPE_BLUETOOTH_SCO);

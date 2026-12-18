@@ -1311,6 +1311,66 @@ public class CallAudioRouteControllerTest extends TelecomTestCase {
 
     @SmallTest
     @Test
+    public void testForegroundUpdateWhileScoConnecting() throws InterruptedException {
+        mController.initialize();
+        mController.sendMessageWithSessionInfo(BT_DEVICE_ADDED, AudioRoute.TYPE_BLUETOOTH_SCO,
+                BLUETOOTH_DEVICE_1);
+        // Queue focus before the inactive route can post its completion.
+        mController.getAdapterHandler().post(() -> {
+            mController.sendMessageWithSessionInfo(UPDATE_SYSTEM_AUDIO_ROUTE);
+            mController.sendMessageWithSessionInfo(SWITCH_FOCUS, ACTIVE_FOCUS, 0);
+        });
+        verify(mBluetoothDeviceManager, timeout(TEST_TIMEOUT)).connectAudio(
+                BLUETOOTH_DEVICE_1, AudioRoute.TYPE_BLUETOOTH_SCO, mIsScoManagedByAudio);
+
+        mController.sendMessageWithSessionInfo(UPDATE_SYSTEM_AUDIO_ROUTE);
+        waitForHandlerAction(mController.getAdapterHandler(), TEST_TIMEOUT);
+        verify(mBluetoothDeviceManager, never()).disconnectSco();
+        verify(mBluetoothDeviceManager).connectAudio(
+                BLUETOOTH_DEVICE_1, AudioRoute.TYPE_BLUETOOTH_SCO, mIsScoManagedByAudio);
+        assertTrue(mController.isPending());
+        assertTrue(mController.getPendingAudioRoute().getPendingMessages().contains(
+                new Pair<>(BT_AUDIO_CONNECTED, BT_ADDRESS_1)));
+
+        setCommunicationDeviceToScoAndConnect(BLUETOOTH_DEVICE_1);
+        assertTrue(mController.getAudioActiveCompleteLatch().await(TEST_TIMEOUT,
+                TimeUnit.MILLISECONDS));
+        assertFalse(mController.isPending());
+        assertEquals(BT_ADDRESS_1, mController.getCurrentRoute().getBluetoothAddress());
+    }
+
+    @SmallTest
+    @Test
+    public void testOtherScoDeviceConfirmedWhileFirstConnecting() throws InterruptedException {
+        String address = "00:00:00:00:00:03";
+        AudioDeviceInfo otherDevice = mock(AudioDeviceInfo.class);
+        when(otherDevice.getType()).thenReturn(AudioDeviceInfo.TYPE_BLUETOOTH_SCO);
+        when(otherDevice.getAddress()).thenReturn(address);
+
+        mController.initialize();
+        mController.setActive(true);
+        mController.sendMessageWithSessionInfo(BT_DEVICE_ADDED, AudioRoute.TYPE_BLUETOOTH_SCO,
+                BLUETOOTH_DEVICE_1);
+        mController.sendMessageWithSessionInfo(BT_DEVICE_ADDED, AudioRoute.TYPE_BLUETOOTH_SCO,
+                makeBluetoothDevice(address));
+        mController.sendMessageWithSessionInfo(USER_SWITCH_BLUETOOTH, 0, BT_ADDRESS_1);
+        waitForHandlerAction(mController.getAdapterHandler(), TEST_TIMEOUT);
+        assertTrue(mController.getPendingAudioRoute().getPendingMessages().contains(
+                new Pair<>(BT_AUDIO_CONNECTED, BT_ADDRESS_1)));
+
+        mController.getAdapterHandler().post(() -> {
+            mController.setCurrentCommunicationDevice(otherDevice);
+            mController.handleCommunicationDeviceChanged(
+                    AudioRoute.TYPE_BLUETOOTH_SCO, otherDevice, null);
+        });
+        assertTrue(mController.getAudioActiveCompleteLatch().await(TEST_TIMEOUT,
+                TimeUnit.MILLISECONDS));
+        assertEquals(address, mController.getCurrentRoute().getBluetoothAddress());
+        assertTrue(mController.getPendingAudioRoute().getPendingMessages().isEmpty());
+    }
+
+    @SmallTest
+    @Test
     public void testMimicVoiceDialWithBt() {
         mController.initialize();
         mController.setActive(true);
